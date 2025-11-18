@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestión de Pacientes Compartida (Cloud)</title>
+    <!-- Carga Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Carga el archivo UMD de Lucide para los iconos -->
+    <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+    
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7f7f9;
+        }
+        .scrollable-table {
+            overflow-x: auto;
+            max-width: 100vw;
+        }
+        /* Colores del semáforo */
+        .status-red { background-color: #fca5a5; color: #7f1d1d; }
+        .status-yellow { background-color: #fde047; color: #854d0e; }
+        .status-green { background-color: #a7f3d0; color: #065f46; }
+        /* Estilo para las filas alternas */
+        .table-row-odd { background-color: #ffffff; }
+        .table-row-even { background-color: #f3f4f6; }
+
+        /* Estilo para el modal */
+        .modal {
+            background-color: rgba(0, 0, 0, 0.6);
+            backdrop-filter: blur(3px);
+            z-index: 50;
+        }
+        .modal-content {
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.2), 0 0 15px -5px rgba(0, 0, 0, 0.1);
+        }
+
+        /* Ajustes responsive para el formulario */
+        @media (max-width: 767px) {
+            #add-patient-form .grid {
+                grid-template-columns: repeat(2, 1fr); /* 2 columnas en móvil */
+            }
+            #input-paciente, #input-telefono, button[onclick="addPatient()"] {
+                grid-column: span 2; /* Nombre, Teléfono y Botón ocupan todo el ancho */
+            }
+            .scrollable-table table {
+                min-width: 900px; /* Asegura que la tabla se pueda deslizar en móvil */
+            }
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div class="max-w-7xl mx-auto">
+        <header class="bg-white p-6 rounded-xl shadow-lg mb-8">
+            <h1 class="text-3xl font-bold text-gray-800 flex items-center">
+                <i data-lucide="tooth" class="w-8 h-8 mr-3 text-sky-600"></i>
+                Gestión Compartida de Pacientes
+            </h1>
+            <p class="text-green-600 mt-1 font-semibold flex items-center">
+                <i data-lucide="cloud" class="w-4 h-4 mr-1"></i>
+                Lista sincronizada en la nube: Todos los usuarios ven y editan los mismos datos.
+            </p>
+            <p class="text-gray-500 text-sm mt-1">ID de Sesión (para desarrolladores): <span id="user-id-display" class="font-mono text-xs bg-gray-100 p-1 rounded">Cargando...</span></p>
+        </header>
+
+        <!-- Formulario para agregar nuevo paciente -->
+        <section id="add-patient-form" class="bg-white p-6 rounded-xl shadow-lg mb-8">
+            <h2 class="text-xl font-semibold mb-4 text-sky-700 flex items-center">
+                <i data-lucide="user-plus" class="w-5 h-5 mr-2"></i>
+                Agregar Nuevo Paciente
+            </h2>
+            <!-- El grid se adapta: 7 columnas en desktop, 2 columnas en móvil (con overrides) -->
+            <div class="grid grid-cols-2 md:grid-cols-7 gap-4">
+                <input type="number" id="input-smile" placeholder="SMILE" class="p-3 border rounded-lg focus:ring-sky-500 focus:border-sky-500 col-span-1">
+                <input type="text" id="input-paciente" placeholder="Paciente (Nombre)" class="p-3 border rounded-lg focus:ring-sky-500 focus:border-sky-500 md:col-span-1 col-span-2">
+                <input type="text" id="input-doctor" placeholder="Doctor" class="p-3 border rounded-lg focus:ring-sky-500 focus:border-sky-500 col-span-1">
+                <input type="text" id="input-viene" placeholder="Días (ej: Lunes)" class="p-3 border rounded-lg focus:ring-sky-500 focus:border-sky-500 col-span-1">
+                <input type="text" id="input-cuarto" placeholder="4to (Asistente)" class="p-3 border rounded-lg focus:ring-sky-500 focus:border-sky-500 col-span-1">
+                <input type="text" id="input-telefono" placeholder="Teléfono" class="p-3 border rounded-lg focus:ring-sky-500 focus:border-sky-500 md:col-span-1 col-span-2">
+                <button onclick="addPatient()" class="col-span-2 md:col-span-1 bg-sky-600 text-white p-3 rounded-lg hover:bg-sky-700 transition duration-150 font-semibold flex items-center justify-center">
+                    <i data-lucide="plus" class="w-5 h-5 mr-1"></i>
+                    Añadir
+                </button>
+            </div>
+        </section>
+
+        <!-- Contenedor de la tabla -->
+        <section class="bg-white p-6 rounded-xl shadow-lg">
+            <h2 class="text-xl font-semibold mb-4 text-sky-700 flex items-center">
+                <i data-lucide="clipboard-list" class="w-5 h-5 mr-2"></i>
+                Listado de Pacientes
+            </h2>
+            <div class="scrollable-table rounded-xl border border-gray-200">
+                <table id="patients-table" class="min-w-full divide-y divide-gray-200">
+                    <thead class="bg-sky-50">
+                        <!-- Los encabezados se renderizarán aquí y tienen la función de ordenar -->
+                    </thead>
+                    <tbody class="divide-y divide-gray-100">
+                        <!-- Las filas de pacientes se renderizarán aquí -->
+                        <tr><td colspan="9" class="text-center p-4 text-gray-500">Cargando pacientes...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <p id="loading-status" class="mt-4 text-sm text-gray-500 hidden"></p>
+        </section>
+    </div>
+
+    <!-- Modal para Notas -->
+    <div id="notes-modal" class="modal fixed inset-0 hidden items-center justify-center p-4">
+        <div class="modal-content bg-white p-6 rounded-xl w-full max-w-lg">
+            <h3 class="text-2xl font-bold mb-4 text-sky-700 flex justify-between items-center">
+                Notas para <span id="notes-patient-name" class="font-normal text-gray-600"></span>
+                <button onclick="toggleModal('notes-modal', false)" class="text-gray-400 hover:text-gray-600">
+                    <i data-lucide="x" class="w-6 h-6"></i>
+                </button>
+            </h3>
+            <div id="notes-list" class="space-y-3 max-h-80 overflow-y-auto mb-4 p-2 border rounded-lg">
+                <!-- Las notas se cargarán aquí -->
+                <p class="text-gray-500 text-sm">No hay notas.</p>
+            </div>
+            <div class="flex space-x-2 mt-4">
+                <input type="text" id="new-note-text" placeholder="Nueva nota..." class="flex-grow p-2 border rounded-lg">
+                <button onclick="addNote()" class="bg-green-500 text-white p-2 rounded-lg hover:bg-green-600 transition duration-150 flex items-center">
+                    <i data-lucide="plus" class="w-4 h-4 mr-1"></i>
+                    Añadir
+                </button>
+            </div>
+            <input type="hidden" id="current-patient-id">
+        </div>
+    </div>
+    
+    <!-- MODAL DE CONFIRMACIÓN -->
+    <div id="confirm-modal" class="modal fixed inset-0 hidden items-center justify-center p-4">
+        <div class="modal-content bg-white p-6 rounded-xl w-full max-w-sm">
+            <div class="flex items-center space-x-3 mb-4">
+                <i data-lucide="alert-triangle" class="w-8 h-8 text-red-500 flex-shrink-0"></i>
+                <h3 class="text-xl font-bold text-gray-800">Confirmar Eliminación</h3>
+            </div>
+            <p id="confirm-modal-message" class="text-gray-600 mb-6"></p>
+            <div class="flex justify-end space-x-3">
+                <button onclick="window.confirmResolve(false)" class="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition duration-150 font-medium">
+                    Cancelar
+                </button>
+                <button onclick="window.confirmResolve(true)" class="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition duration-150 font-medium flex items-center">
+                    <i data-lucide="trash-2" class="w-4 h-4 mr-1"></i>
+                    Eliminar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase SDKs -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, collection, onSnapshot, updateDoc, addDoc, deleteDoc, setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        
+        // Configuración global de Firebase
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        // Inicializar Firebase
+        let app;
+        let db;
+        let auth;
+        let userId = null;
+        let isAuthReady = false;
+        let patientsData = [];
+        let sortColumn = 'paciente';
+        let sortDirection = 'asc'; // 'asc' o 'desc'
+
+        // Función para renderizar los iconos de Lucide (usando el objeto global)
+        function refreshLucideIcons() {
+            if (typeof lucide !== 'undefined' && lucide.createIcons) {
+                lucide.createIcons();
+            }
+        }
+
+        // --- Lógica del Modal de Confirmación ---
+        window.customConfirm = (message) => {
+            document.getElementById('confirm-modal-message').textContent = message;
+            toggleModal('confirm-modal', true);
+            refreshLucideIcons();
+            
+            return new Promise((resolve) => {
+                window.confirmResolve = (result) => {
+                    toggleModal('confirm-modal', false);
+                    resolve(result);
+                };
+            });
+        };
+        // ----------------------------------------
+
+        async function initFirebase() {
+            try {
+                // Configuración de logs para ver errores
+                setLogLevel('error');
+
+                app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+
+                // 1. Autenticación
+                if (initialAuthToken) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                // 2. Escuchar el cambio de estado de autenticación
+                onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        userId = user.uid;
+                        // Mostrar el ID de sesión (útil para soporte)
+                        document.getElementById('user-id-display').textContent = userId;
+                        isAuthReady = true;
+                        startDataListener(); // Iniciar listener SÓLO cuando el user está confirmado
+                    } else {
+                        console.error("No se pudo autenticar al usuario.");
+                        document.getElementById('loading-status').textContent = `Error de autenticación.`;
+                        document.getElementById('loading-status').classList.remove('hidden');
+                    }
+                });
+
+            } catch (error) {
+                console.error("Fallo crítico al inicializar o autenticar Firebase:", error.name, error.message);
+                document.getElementById('loading-status').textContent = `Error de conexión. Fallo: ${error.name}. Revisa la consola para detalles.`;
+                document.getElementById('loading-status').classList.remove('hidden');
+            }
+        }
+
+        // Obtener la referencia a la colección COMPARTIDA/PÚBLICA
+        function getPatientsCollectionRef() {
+            if (!userId || !db) return null;
+            // Colección PÚBLICA: /artifacts/{appId}/public/data/patients
+            return collection(db, 'artifacts', appId, 'public', 'data', 'patients');
+        }
+
+        // Función para escuchar datos en tiempo real (onSnapshot)
+        function startDataListener() {
+            if (!isAuthReady || !userId || !db) return;
+
+            const patientsRef = getPatientsCollectionRef();
+            if (!patientsRef) return;
+
+            document.getElementById('loading-status').classList.remove('hidden');
+            document.getElementById('loading-status').textContent = 'Conectando y cargando datos compartidos...';
+
+            // onSnapshot para actualizar la tabla en tiempo real
+            onSnapshot(patientsRef, (snapshot) => {
+                const patientsList = [];
+                snapshot.forEach(doc => {
+                    const data = doc.data();
+                    patientsList.push({
+                        id: doc.id,
+                        ...data,
+                        // Asegurar formato correcto de objetos complejos
+                        notas: Array.isArray(data.notas) ? data.notas : [],
+                        proximaCita: data.proximaCita || { date: '', status: 'yellow' }
+                    });
+                });
+                patientsData = patientsList;
+                sortTable(sortColumn, sortDirection, false); // Re-renderizar con el orden actual
+                document.getElementById('loading-status').classList.add('hidden');
+            }, (error) => {
+                console.error("Error al escuchar los datos:", error);
+                document.getElementById('loading-status').textContent = "Error al cargar datos: " + error.message;
+                document.getElementById('loading-status').classList.remove('hidden');
+            });
+        }
+
+        // --- Lógica de la Tabla y Ordenamiento ---
+        const COLUMN_CONFIG = [
+            { key: 'smile', label: 'SMILE', type: 'number', width: 'w-24' },
+            { key: 'paciente', label: 'Paciente', type: 'string', width: 'w-1/5' },
+            { key: 'doctor', label: 'Doctor', type: 'string', width: 'w-1/6' },
+            { key: 'viene', label: 'Viene', type: 'string', width: 'w-1/6' },
+            { key: 'cuarto', label: '4to', type: 'string', width: 'w-1/6' },
+            { key: 'telefono', label: 'Teléfono', type: 'string', width: 'w-36' },
+            { key: 'notas', label: 'Notas', type: 'custom', width: 'w-28' },
+            { key: 'proximaCita', label: 'Próxima Cita', type: 'custom', width: 'w-48' },
+            { key: 'actualizado', label: 'Actualizado', type: 'date', width: 'w-32' },
+            { key: 'acciones', label: 'Acciones', type: 'custom', width: 'w-20' },
+        ];
+
+        window.sortTable = (columnKey, direction = null, updateState = true) => {
+            let newDirection;
+
+            if (updateState) {
+                if (columnKey === sortColumn) {
+                    newDirection = sortDirection === 'asc' ? 'desc' : 'asc';
+                } else {
+                    newDirection = 'asc';
+                }
+                sortColumn = columnKey;
+                sortDirection = newDirection;
+            } else {
+                newDirection = direction || sortDirection;
+            }
+
+            patientsData.sort((a, b) => {
+                const aValue = a[columnKey];
+                const bValue = b[columnKey];
+                let comparison = 0;
+
+                const config = COLUMN_CONFIG.find(c => c.key === columnKey);
+
+                if (config.type === 'number' || columnKey === 'smile') {
+                    comparison = (parseInt(aValue) || 0) - (parseInt(bValue) || 0);
+                } else if (columnKey === 'proximaCita') {
+                    const aDate = aValue?.date ? new Date(aValue.date).getTime() : 0;
+                    const bDate = bValue?.date ? new Date(bValue.date).getTime() : 0;
+                    comparison = aDate - bDate;
+                } else if (columnKey === 'actualizado') {
+                    const aDate = aValue ? new Date(aValue).getTime() : 0;
+                    const bDate = bValue ? new Date(bValue).getTime() : 0;
+                    comparison = aDate - bDate;
+                }
+                 else {
+                    const aStr = (aValue || '').toString().toLowerCase();
+                    const bStr = (bValue || '').toString().toLowerCase();
+                    if (aStr < bStr) comparison = -1;
+                    if (aStr > bStr) comparison = 1;
+                }
+
+                return newDirection === 'asc' ? comparison : comparison * -1;
+            });
+
+            renderTable(patientsData);
+        };
+
+        function renderTable(data) {
+            const tableBody = document.querySelector('#patients-table tbody');
+            const tableHead = document.querySelector('#patients-table thead');
+
+            // 1. Renderizar encabezados
+            tableHead.innerHTML = `
+                <tr>
+                    ${COLUMN_CONFIG.map(col => `
+                        <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-sky-100 transition duration-150 ${col.width}" onclick="sortTable('${col.key}')">
+                            <div class="flex items-center">
+                                <span>${col.label}</span>
+                                ${sortColumn === col.key ?
+                                    `<i data-lucide="${sortDirection === 'asc' ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4 ml-1"></i>` :
+                                    `<i data-lucide="chevron-down" class="w-4 h-4 ml-1 text-gray-300"></i>`
+                                }
+                            </div>
+                        </th>
+                    `).join('')}
+                </tr>
+            `;
+
+            // 2. Renderizar filas (pacientes)
+            if (data.length === 0) {
+                tableBody.innerHTML = '<tr><td colspan="9" class="text-center p-6 text-gray-500">No hay pacientes registrados. ¡Agrega uno!</td></tr>';
+                refreshLucideIcons();
+                return;
+            }
+
+            tableBody.innerHTML = data.map((patient, index) => {
+                const rowClass = index % 2 === 0 ? 'table-row-even' : 'table-row-odd';
+                const notesCount = patient.notas.length;
+                
+                // Determinar el color de la cita
+                let citaStatusClass = '';
+                let citaIcon = 'check';
+                switch(patient.proximaCita.status) {
+                    case 'red':
+                        citaStatusClass = 'status-red';
+                        citaIcon = 'x-circle';
+                        break;
+                    case 'yellow':
+                        citaStatusClass = 'status-yellow';
+                        citaIcon = 'alert-triangle';
+                        break;
+                    case 'green':
+                        citaStatusClass = 'status-green';
+                        citaIcon = 'check-circle';
+                        break;
+                }
+
+                return `
+                    <tr class="${rowClass}">
+                        <!-- SMILE (Editable) -->
+                        <td class="px-6 py-3 whitespace-nowrap text-sm font-medium text-gray-900" 
+                            ondblclick="startEdit(this, '${patient.id}', 'smile', 'number')">${patient.smile || ''}</td>
+
+                        <!-- Paciente (Editable) -->
+                        <td class="px-6 py-3 whitespace-nowrap text-sm text-gray-900 font-bold" 
+                            ondblclick="startEdit(this, '${patient.id}', 'paciente', 'text')">${patient.paciente || ''}</td>
+
+                        <!-- Doctor (Editable) -->
+                        <td class="px-6 py-3 whitespace-nowrap text-sm text-gray-600" 
+                            ondblclick="startEdit(this, '${patient.id}', 'doctor', 'text')">${patient.doctor || ''}</td>
+
+                        <!-- Viene (Editable) -->
+                        <td class="px-6 py-3 whitespace-nowrap text-sm text-gray-600" 
+                            ondblclick="startEdit(this, '${patient.id}', 'viene', 'text')">${patient.viene || ''}</td>
+
+                        <!-- 4to (Editable) -->
+                        <td class="px-6 py-3 whitespace-nowrap text-sm text-gray-600" 
+                            ondblclick="startEdit(this, '${patient.id}', 'cuarto', 'text')">${patient.cuarto || ''}</td>
+
+                        <!-- Teléfono (Editable) -->
+                        <td class="px-6 py-3 whitespace-nowrap text-sm text-gray-600" 
+                            ondblclick="startEdit(this, '${patient.id}', 'telefono', 'text')">${patient.telefono || ''}</td>
+
+                        <!-- Notas (Modal) -->
+                        <td class="px-6 py-3 whitespace-nowrap text-sm text-gray-600">
+                            <button onclick="openNotesModal('${patient.id}', '${patient.paciente}')" class="text-sky-600 hover:text-sky-800 transition duration-150 font-medium flex items-center bg-sky-100 p-2 rounded-lg">
+                                <i data-lucide="notebook-text" class="w-4 h-4 mr-1"></i>
+                                Notas (${notesCount})
+                            </button>
+                        </td>
+
+                        <!-- Próxima Cita (Editable y Color) -->
+                        <td class="px-6 py-3 whitespace-nowrap text-sm rounded-lg font-semibold ${citaStatusClass}">
+                            <div class="flex items-center space-x-2" onclick="openAppointmentEdit(this, '${patient.id}', '${patient.proximaCita.date || ''}', '${patient.proximaCita.status}')">
+                                <i data-lucide="${citaIcon}" class="w-4 h-4"></i>
+                                <span>${patient.proximaCita.date || 'Sin fecha'}</span>
+                            </div>
+                        </td>
+
+                        <!-- Actualizado (Editable) -->
+                        <td class="px-6 py-3 whitespace-nowrap text-sm text-gray-600" 
+                            ondblclick="startEdit(this, '${patient.id}', 'actualizado', 'date')">${patient.actualizado || new Date().toISOString().split('T')[0]}</td>
+
+                        <!-- Acciones -->
+                        <td class="px-6 py-3 whitespace-nowrap text-right text-sm font-medium">
+                            <button onclick="deletePatient('${patient.id}', '${patient.paciente}')" class="text-red-600 hover:text-red-800 transition duration-150">
+                                <i data-lucide="trash-2" class="w-5 h-5"></i>
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+            
+            refreshLucideIcons(); // Vuelve a renderizar los iconos de Lucide
+        }
+
+        // --- Funciones CRUD de Firestore ---
+
+        window.addPatient = async () => {
+            const patientsRef = getPatientsCollectionRef();
+            if (!patientsRef) return console.error("Referencia a pacientes no disponible.");
+
+            const smile = document.getElementById('input-smile').value.trim();
+            const paciente = document.getElementById('input-paciente').value.trim();
+            const doctor = document.getElementById('input-doctor').value.trim();
+            const viene = document.getElementById('input-viene').value.trim();
+            const cuarto = document.getElementById('input-cuarto').value.trim();
+            const telefono = document.getElementById('input-telefono').value.trim();
+            const today = new Date().toISOString().split('T')[0];
+
+            if (!paciente) {
+                return console.error("El nombre del paciente es obligatorio.");
+            }
+
+            const newPatient = {
+                smile: smile,
+                paciente: paciente,
+                doctor: doctor,
+                viene: viene,
+                cuarto: cuarto,
+                telefono: telefono,
+                notas: [],
+                proximaCita: { date: today, status: 'yellow' },
+                actualizado: today,
+                timestamp: Date.now()
+            };
+
+            try {
+                await addDoc(patientsRef, newPatient);
+                // Limpiar inputs después de agregar
+                document.getElementById('input-smile').value = '';
+                document.getElementById('input-paciente').value = '';
+                document.getElementById('input-doctor').value = '';
+                document.getElementById('input-viene').value = '';
+                document.getElementById('input-cuarto').value = '';
+                document.getElementById('input-telefono').value = '';
+            } catch (e) {
+                console.error("Error al añadir paciente: ", e);
+            }
+        };
+
+        window.deletePatient = async (id, name) => {
+            const confirmation = await window.customConfirm(`¿Estás seguro de que deseas eliminar al paciente "${name}"? Esta acción es irreversible.`);
+            
+            if (!confirmation) return; 
+
+            const patientsRef = getPatientsCollectionRef();
+            if (!patientsRef) return;
+
+            try {
+                await deleteDoc(doc(patientsRef, id));
+            } catch (e) {
+                console.error("Error al eliminar paciente: ", e);
+            }
+        };
+
+        window.updatePatientField = async (id, field, value) => {
+            const patientsRef = getPatientsCollectionRef();
+            if (!patientsRef) return;
+            const patientDocRef = doc(patientsRef, id);
+
+            try {
+                await updateDoc(patientDocRef, {
+                    [field]: value,
+                    actualizado: new Date().toISOString().split('T')[0] // Actualizar la fecha de actualización
+                });
+            } catch (e) {
+                console.error("Error al actualizar campo: ", e);
+            }
+        };
+
+        // --- Lógica de Edición en Línea (Doble Click) ---
+
+        let activeEditElement = null; // Para rastrear el elemento en edición
+
+        window.startEdit = (element, id, field, type) => {
+            if (activeEditElement) {
+                saveEdit(activeEditElement.cell, activeEditElement.id, activeEditElement.field, activeEditElement.type);
+            }
+
+            const currentValue = element.textContent.trim();
+            element.innerHTML = ''; // Limpiar contenido
+            element.className += ' p-0';
+
+            const input = document.createElement('input');
+            input.type = type;
+            input.value = currentValue;
+            input.className = 'w-full p-2 border-none focus:outline-none focus:ring-2 focus:ring-sky-500 rounded-lg';
+            
+            if (type === 'date') {
+                if (!currentValue || currentValue === 'Sin fecha') {
+                    input.value = new Date().toISOString().split('T')[0];
+                }
+            } else if (type === 'number') {
+                input.pattern = '\\d*';
+                input.inputmode = 'numeric';
+            }
+
+            input.onblur = () => saveEdit(element, id, field, type);
+            input.onkeydown = (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    saveEdit(element, id, field, type);
+                }
+            };
+
+            element.appendChild(input);
+            input.focus();
+            activeEditElement = { cell: element, id, field, type };
+        };
+
+        function saveEdit(element, id, field, type) {
+            if (!activeEditElement || activeEditElement.cell !== element) return;
+
+            const input = element.querySelector('input');
+            if (!input) return;
+
+            let newValue = input.value.trim();
+
+            element.className = element.className.replace(' p-0', '');
+            element.textContent = newValue;
+
+            // Encontrar el valor actual en los datos (que ya fue actualizado por onSnapshot)
+            const currentPatientValue = patientsData.find(p => p.id === id)?.[field];
+
+            // Solo actualizar si el valor cambió para evitar escrituras innecesarias a Firestore
+            if (newValue !== currentPatientValue) {
+                updatePatientField(id, field, newValue);
+            }
+
+            activeEditElement = null;
+        }
+
+        // --- Lógica del Modal (Notas) ---
+        window.toggleModal = (id, show) => {
+            const modal = document.getElementById(id);
+            if (show) {
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            } else {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+        };
+
+        window.openNotesModal = (patientId, patientName) => {
+            const patient = patientsData.find(p => p.id === patientId);
+            if (!patient) return;
+
+            document.getElementById('notes-patient-name').textContent = patientName;
+            document.getElementById('current-patient-id').value = patientId;
+            renderNotes(patient.notas);
+            toggleModal('notes-modal', true);
+            refreshLucideIcons(); // Renderizar iconos del modal
+        };
+
+        function renderNotes(notes) {
+            const list = document.getElementById('notes-list');
+            list.innerHTML = '';
+
+            if (notes.length === 0) {
+                list.innerHTML = '<p class="text-gray-500 text-sm p-2">No hay notas registradas para este paciente.</p>';
+                return;
+            }
+
+            notes.sort((a, b) => b.timestamp - a.timestamp); // Última nota primero
+
+            notes.forEach(note => {
+                const noteElement = document.createElement('div');
+                const date = new Date(note.timestamp).toLocaleDateString('es-MX');
+
+                noteElement.className = 'flex justify-between items-start bg-gray-50 p-3 rounded-lg border';
+                noteElement.innerHTML = `
+                    <div class="flex-grow">
+                        <p class="text-xs font-semibold text-gray-400">${date}</p>
+                        <p id="note-text-${note.id}" class="text-sm text-gray-700 mt-1">${note.text}</p>
+                    </div>
+                    <div class="flex-shrink-0 ml-4 space-x-1">
+                        <button onclick="deleteNote('${note.id}')" class="text-red-500 hover:text-red-700 p-1 rounded-full hover:bg-red-100 transition duration-150">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                `;
+                list.appendChild(noteElement);
+            });
+            refreshLucideIcons(); // Renderizar iconos de notas
+        }
+
+        window.addNote = async () => {
+            const id = document.getElementById('current-patient-id').value;
+            const newNoteText = document.getElementById('new-note-text');
+            const text = newNoteText.value.trim();
+
+            if (!text) return;
+
+            const patient = patientsData.find(p => p.id === id);
+            if (!patient) return;
+
+            // ID único para la nota
+            const newNote = {
+                id: crypto.randomUUID(),
+                text: text,
+                timestamp: Date.now()
+            };
+
+            const updatedNotes = [...patient.notas, newNote];
+
+            await updatePatientField(id, 'notas', updatedNotes);
+            
+            // Re-renderizar notas basado en el estado actualizado (ya que onSnapshot actualizará patientsData)
+            const updatedPatient = patientsData.find(p => p.id === id);
+            renderNotes(updatedPatient.notas);
+            
+            newNoteText.value = ''; // Limpiar input
+        };
+
+        window.deleteNote = async (noteId) => {
+            const id = document.getElementById('current-patient-id').value;
+            const patient = patientsData.find(p => p.id === id);
+            if (!patient) return;
+
+            const updatedNotes = patient.notas.filter(note => note.id !== noteId);
+
+            await updatePatientField(id, 'notas', updatedNotes);
+            
+            // Re-renderizar notas
+            const updatedPatient = patientsData.find(p => p.id === id);
+            renderNotes(updatedPatient.notas);
+        };
+
+        // --- Lógica para Próxima Cita (Modal/Inline Dinámico) ---
+
+        window.openAppointmentEdit = (element, id, currentDate, currentStatus) => {
+            closeAppointmentEdit();
+            
+            const menu = document.createElement('div');
+            menu.className = 'absolute mt-1 p-3 bg-white border border-gray-200 rounded-lg shadow-xl z-10 w-64';
+            menu.innerHTML = `
+                <h4 class="font-semibold text-sm mb-2 text-gray-700">Editar Próxima Cita</h4>
+                <input type="date" id="edit-cita-date" value="${currentDate}" class="w-full p-2 border rounded-lg mb-3 text-sm focus:ring-sky-500 focus:border-sky-500">
+                
+                <div class="flex space-x-2 mb-3">
+                    <button onclick="saveAppointmentStatus('${id}', document.getElementById('edit-cita-date').value, 'red')" class="w-1/3 p-2 rounded-lg status-red flex items-center justify-center ${currentStatus === 'red' ? 'ring-2 ring-offset-1 ring-red-500' : 'hover:ring-2 hover:ring-red-500'}">
+                        <i data-lucide="x-circle" class="w-4 h-4"></i> No Viene
+                    </button>
+                    <button onclick="saveAppointmentStatus('${id}', document.getElementById('edit-cita-date').value, 'yellow')" class="w-1/3 p-2 rounded-lg status-yellow flex items-center justify-center ${currentStatus === 'yellow' ? 'ring-2 ring-offset-1 ring-yellow-500' : 'hover:ring-2 hover:ring-yellow-500'}">
+                        <i data-lucide="alert-triangle" class="w-4 h-4"></i> No Conf.
+                    </button>
+                    <button onclick="saveAppointmentStatus('${id}', document.getElementById('edit-cita-date').value, 'green')" class="w-1/3 p-2 rounded-lg status-green flex items-center justify-center ${currentStatus === 'green' ? 'ring-2 ring-offset-1 ring-green-500' : 'hover:ring-2 hover:ring-green-500'}">
+                        <i data-lucide="check-circle" class="w-4 h-4"></i> Confirm.
+                    </button>
+                </div>
+                <button onclick="closeAppointmentEdit()" class="w-full bg-gray-200 text-gray-700 p-2 rounded-lg hover:bg-gray-300 transition duration-150 text-sm">Cerrar</button>
+            `;
+
+            element.parentElement.style.position = 'relative';
+            element.parentElement.appendChild(menu);
+            
+            refreshLucideIcons(); 
+            
+            window.activeAppointmentMenu = menu;
+        };
+        
+        window.closeAppointmentEdit = () => {
+            if (window.activeAppointmentMenu) {
+                window.activeAppointmentMenu.remove();
+                window.activeAppointmentMenu = null;
+            }
+        }
+
+        window.saveAppointmentStatus = async (id, date, status) => {
+            const newCita = { date: date, status: status };
+
+            const patientsRef = getPatientsCollectionRef();
+            if (!patientsRef) return;
+            const patientDocRef = doc(patientsRef, id);
+
+            try {
+                await updateDoc(patientDocRef, {
+                    proximaCita: newCita,
+                    actualizado: new Date().toISOString().split('T')[0]
+                });
+                closeAppointmentEdit();
+            } catch (e) {
+                console.error("Error al actualizar cita: ", e);
+            }
+        };
+
+
+        // Iniciar la aplicación al cargar la ventana
+        window.onload = initFirebase;
+    </script>
+</body>
+</html>
